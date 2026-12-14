@@ -6,7 +6,7 @@ Motivated by [WarpBuild's published scheduling architecture](https://www.warpbui
 
 ## Cache locality without overriding capacity constraints
 
-A bounded warm-host preference now sits above the same authoritative CPU/RAM and placement-class index. The caller supplies at most 64 authorized candidate host IDs. Eligibility is rechecked under the reservation lock; cache hints cannot reopen drained hosts, override class restrictions or change an already-issued reservation. The heuristic limits the score penalty and avoids destroying more larger-CPU shape opportunities than its sampled binpack baseline.
+A bounded warm-host preference now sits above the same authoritative CPU/RAM and placement-class index. The caller supplies at most 64 authorized candidate host IDs. Eligibility is rechecked under the reservation lock; cache hints cannot reopen drained hosts, override class restrictions or change an already-issued reservation. The heuristic limits the score penalty and avoids destroying more larger-CPU shape opportunities than its sampled binpack baseline. The same preference is now available through `Admission.SubmitPreferred` and `Journal.SubmitPreferred`, not just the allocator benchmark. The durable path records bounded host IDs and score slack (never cache contents or repository identifiers) and replays the original placement. Hints are advisory and do not alter existing decisions; waiting jobs use fresh eligible capacity instead of retaining stale hints. Older readers must not open journals containing the new command type.
 
 In a one-million-arrival replay over 10,000 modeled hosts starting with empty caches (seed 42, moderate offered load), a strict warm preference selects **177,833 warm primary placements versus 32,121** for binpack, with **97,854 versus 97,632** overflow jobs. A looser preference gets 314,759 warm placements but increases overflow to 98,756 and increases large-job overflow. These are simulated cache-presence counts, not measured cache-hit latency, transfer savings or cloud costs. The held-out seeds and saturated cases include regressions; no policy dominates. [Full comparison, assumptions and target alignment](docs/cache-placement.md).
 
@@ -36,6 +36,7 @@ These are inverse aggregate throughput, not individual request latency. A separa
 ```sh
 GOMAXPROCS=4 go test ./placement -run '^$' -bench '^BenchmarkJournalParallel$' -benchtime=300ms -count=3
 GOMAXPROCS=4 go run ./cmd/journal-stress -jobs 1000000 -workers 64 -hosts 10000
+GOMAXPROCS=4 go run ./cmd/journal-stress -jobs 1000000 -workers 64 -hosts 10000 -preferred
 GOMAXPROCS=4 go test -race ./...
 ```
 

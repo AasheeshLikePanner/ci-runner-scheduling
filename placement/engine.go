@@ -226,15 +226,23 @@ func (e *Engine) reserveLocked(j Job, samples int, preserve, countMiss bool) (Re
 func (e *Engine) ReservePreferred(j Job, samples int, preserve bool, preferred []int, maxPenalty int64) (Reservation, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if len(preferred) > 64 || maxPenalty < 0 || maxPenalty > 2048 {
-		return Reservation{}, ErrInvalid
-	}
-	for _, id := range preferred {
-		if id < 0 || id >= len(e.hosts) {
-			return Reservation{}, ErrInvalid
-		}
+	if err := validatePreference(len(e.hosts), preferred, maxPenalty); err != nil {
+		return Reservation{}, err
 	}
 	return e.reservePreferredLocked(j, samples, preserve, true, preferred, maxPenalty)
+}
+
+// A single validation rule for every placement entry point, including replay.
+func validatePreference(hostCount int, preferred []int, maxPenalty int64) error {
+	if len(preferred) > 64 || maxPenalty < 0 || maxPenalty > 2048 {
+		return ErrInvalid
+	}
+	for _, id := range preferred {
+		if id < 0 || id >= hostCount {
+			return ErrInvalid
+		}
+	}
+	return nil
 }
 
 func (e *Engine) reservePreferredLocked(j Job, samples int, preserve, countMiss bool, preferred []int, maxPenalty int64) (Reservation, error) {

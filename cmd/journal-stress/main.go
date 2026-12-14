@@ -28,6 +28,7 @@ func main() {
 	hosts := flag.Int("hosts", 10000, "modeled hosts")
 	workers := flag.Int("workers", 64, "concurrent clients")
 	batch := flag.Int("batch", 10000, "fully finalized ID prefix per compaction")
+	preferred := flag.Bool("preferred", false, "exercise durable bounded locality hints (not actual cache hits)")
 	flag.Parse()
 	if *jobs < 1 || *hosts < 1 || *workers < 1 || *workers > 1024 || *batch < 1 {
 		panic("invalid flags")
@@ -65,7 +66,17 @@ func main() {
 					}
 					job := placement.Job{ID: id, Shape: int(id % uint64(len(shapes)))}
 					t := time.Now()
-					d, events, e := j.Submit(job, 0, 0)
+					var d placement.Decision
+					var events []placement.Decision
+					var e error
+					if *preferred {
+						// Synthetic locality candidates exercise the same durable path
+						// used by callers with real, authorized cache metadata.
+						hint := [1]int{int(id % uint64(*hosts))}
+						d, events, e = j.SubmitPreferred(job, 0, 0, hint[:], 256)
+					} else {
+						d, events, e = j.Submit(job, 0, 0)
+					}
 					must(e)
 					latency[id-1] = time.Since(t).Nanoseconds()
 					if len(events) != 0 {
@@ -123,5 +134,5 @@ func main() {
 	}
 	sort.Slice(latency, func(i, k int) bool { return latency[i] < latency[k] })
 	p := func(q float64) float64 { return float64(latency[int(float64(len(latency)-1)*q)]) / 1000 }
-	must(json.NewEncoder(os.Stdout).Encode(map[string]any{"jobs": *jobs, "workers": *workers, "hosts": *hosts, "batch": *batch, "gomaxprocs": runtime.GOMAXPROCS(0), "primary": primary.Load(), "overflow": overflow.Load(), "logical_jobs_per_second": float64(*jobs) / elapsed.Seconds(), "wall_seconds": elapsed.Seconds(), "p50_submit_us": p(.5), "p95_submit_us": p(.95), "p99_submit_us": p(.99), "peak_journal_bytes_before_compaction": peak, "last_compacted_bytes": compacted, "max_retire_compact_ms": float64(maxPause.Microseconds()) / 1000, "reopen_ms": float64(reopen.Microseconds()) / 1000, "late_retries_rejected": stale.Load() + 1, "invariant_violations": 0}))
+	must(json.NewEncoder(os.Stdout).Encode(map[string]any{"jobs": *jobs, "preferred": *preferred, "workers": *workers, "hosts": *hosts, "batch": *batch, "gomaxprocs": runtime.GOMAXPROCS(0), "primary": primary.Load(), "overflow": overflow.Load(), "logical_jobs_per_second": float64(*jobs) / elapsed.Seconds(), "wall_seconds": elapsed.Seconds(), "p50_submit_us": p(.5), "p95_submit_us": p(.95), "p99_submit_us": p(.99), "peak_journal_bytes_before_compaction": peak, "last_compacted_bytes": compacted, "max_retire_compact_ms": float64(maxPause.Microseconds()) / 1000, "reopen_ms": float64(reopen.Microseconds()) / 1000, "late_retries_rejected": stale.Load() + 1, "invariant_violations": 0}))
 }

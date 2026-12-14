@@ -69,6 +69,8 @@ type journalCommand struct {
 	Host          Host
 	Now, Deadline int64
 	Through       uint64
+	Preferred     []int `json:",omitempty"`
+	MaxPenalty    int64 `json:",omitempty"`
 }
 
 func lockJournal(f *os.File) error {
@@ -186,7 +188,7 @@ func OpenJournal(path string) (*Journal, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !op.valid() {
+		if !op.valid() || (op.Kind == "submit_preferred" && validatePreference(len(a.engine.hosts), op.Preferred, op.MaxPenalty) != nil) {
 			return nil, ErrInvalid
 		}
 		// Semantic errors are part of the deterministic command stream (some
@@ -280,7 +282,9 @@ func readJournal(f *os.File, value any) error {
 func (op journalCommand) valid() bool {
 	switch op.Kind {
 	case "submit", "release", "host", "advance", "retire":
-		return true
+		return len(op.Preferred) == 0 && op.MaxPenalty == 0
+	case "submit_preferred":
+		return len(op.Preferred) <= 64 && op.MaxPenalty >= 0 && op.MaxPenalty <= 2048
 	}
 	return false
 }
@@ -289,6 +293,8 @@ func (op journalCommand) apply(a *Admission) (Decision, []Decision, error) {
 	switch op.Kind {
 	case "submit":
 		return a.Submit(op.Job, op.Now, op.Deadline)
+	case "submit_preferred":
+		return a.SubmitPreferred(op.Job, op.Now, op.Deadline, op.Preferred, op.MaxPenalty)
 	case "release":
 		d, e := a.Release(op.Reservation, op.Now)
 		return Decision{}, d, e
@@ -402,6 +408,24 @@ func (j *Journal) commitJournalBatch(batch []*journalRequest) {
 func (j *Journal) Submit(job Job, now, deadline int64) (Decision, []Decision, error) {
 	return j.execute(journalCommand{Kind: "submit", Job: job, Now: now, Deadline: deadline})
 }
+
+// SubmitPreferred journals the bounded advisory hints alongside the command,
+// so replay produces the same reservation even if cache contents have changed.
+// No repository names, cache keys or contents are accepted by this interface.
+func (j *Journal) SubmitPreferred(job Job, now, deadline int64, preferred []int, maxPenalty int64) (Decision, []Decision, error) {
+	// Host count is immutable over the lifetime of the journal.
+	if j.a == nil {
+		return Decision{}, nil, ErrJournalUnavailable
+	}
+	if err := validatePreference(len(j.a.engine.hosts), preferred, maxPenalty); err != nil {
+		return Decision{}, nil, err
+	}
+	if len(preferred) == 0 {
+		return j.Submit(job, now, deadline)
+	}
+	return j.execute(journalCommand{Kind: "submit_preferred", Job: job, Now: now, Deadline: deadline, Preferred: append([]int(nil), preferred...), MaxPenalty: maxPenalty})
+}
+
 func (j *Journal) Release(r Reservation, now int64) ([]Decision, error) {
 	_, d, e := j.execute(journalCommand{Kind: "release", Reservation: r, Now: now})
 	return d, e

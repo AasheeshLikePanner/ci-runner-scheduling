@@ -126,10 +126,25 @@ func (a *Admission) NextDeadline() (int64, bool) {
 // Submit returns an idempotent decision plus any expirations at now. A job
 // may wait until deadline; deadline==now requests immediate admission.
 func (a *Admission) Submit(j Job, now, deadline int64) (Decision, []Decision, error) {
+	return a.submit(j, now, deadline, nil, 0)
+}
+
+// SubmitPreferred uses authorized warm-host hints for the initial placement.
+// A waiting job has no eligible hosts when submitted. Its later admission
+// uses fresh capacity, not retained (possibly stale) locality hints. Valid
+// retry hints cannot change the original decision or extend its deadline.
+func (a *Admission) SubmitPreferred(j Job, now, deadline int64, preferred []int, maxPenalty int64) (Decision, []Decision, error) {
+	return a.submit(j, now, deadline, preferred, maxPenalty)
+}
+
+func (a *Admission) submit(j Job, now, deadline int64, preferred []int, maxPenalty int64) (Decision, []Decision, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if j.ID == 0 || j.Shape < 0 || j.Shape >= len(a.queues) {
 		return Decision{}, nil, ErrInvalid
+	}
+	if err := validatePreference(len(a.engine.hosts), preferred, maxPenalty); err != nil {
+		return Decision{}, nil, err
 	}
 	if j.ID <= a.engine.retiredThrough {
 		return Decision{}, nil, ErrRetired
@@ -152,7 +167,7 @@ func (a *Admission) Submit(j Job, now, deadline int64) (Decision, []Decision, er
 	}
 	a.stats.Checks++
 	r := &admissionRecord{decision: Decision{Job: j, At: now}, deadline: deadline, heapIndex: -1}
-	res, err := a.engine.reserveLocked(j, a.samples, a.preserve, false)
+	res, err := a.engine.reservePreferredLocked(j, a.samples, a.preserve, false, preferred, maxPenalty)
 	if err == nil {
 		r.decision.State = Primary
 		r.decision.Reservation = res
