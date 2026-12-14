@@ -1,13 +1,5 @@
 # Research and experiment design
 
-## Company evidence (checked December 14, 2026)
-
-- [WarpBuild scheduling architecture](https://www.warpbuild.com/blog/scheduling-ci-jobs). The documented primary/backup routing rule reacts to blocked Nomad evaluations by applying a 30-second size-dependent negative cache. Nomad remains authoritative for CPU set/topology, fragmentation and constraints. This is a real published policy, but the company has not said it is currently a bottleneck. This prototype tests the hypothesis that returning capacity is sometimes missed by the router. An integration would consume relevant allocation/node updates and invalidate routing hints, never bypass Nomad.
-- [Jog runner documentation](https://usejog.com/docs/runners/), [API](https://usejog.com/docs/api/), [legal terms](https://usejog.com/legal/). Runner sizing, packing and cache features are public. The same capacity index could potentially support runner placement if their control plane provides comparable snapshots. Jog's scheduling algorithm, cross-pool routing behavior, exact remaining gap and India-accessible hiring are not verified. The current implementation does not implement cache-aware placement.
-- [Avrea changelog](https://docs.avrea.com/changelog/). It explicitly surfaces placement blockers including fragmented capacity. This establishes the operational problem family, not an unresolved deficiency in their existing scheduler. Integration would need a confirmed state contract; hiring and India eligibility are unconfirmed.
-
-The original two-company gate is still incomplete: WarpBuild has a concrete published comparator; Jog and Avrea are potential applicability leads, not validated integrations. No outreach or company performance claim is justified by the synthetic benchmark alone.
-
 ## Prior art and why this is not a new general-purpose scheduler
 
 - [Tetris, Grandl et al., SIGCOMM 2014](https://people.csail.mit.edu/alizadeh/papers/tetris.pdf): multidimensional packing, fragmentation and online workloads. CPU-only feasibility can mislead. This prototype models CPU and memory jointly, but its optional shape-loss heuristic is not Tetris and is not presented as novel. The heuristic did not consistently improve total overflow; retain its results separately.
@@ -22,7 +14,7 @@ The trace uses seeded exponential interarrival times, heterogeneous hosts (32/48
 
 The model uses CPU/RAM reservation at arrival for primary jobs, releases at completion, and instantaneous overflow decisions. Backup capacity is assumed unlimited. Default assumed boot times are 1s primary, 8s backup and a 500ms failed-probe penalty. These timings are parameters, not observations from any company. The engine does not wait in a primary queue; it does not model cache data transfer, provider quotas or different execution speeds. Quantiles are modeled outcomes, not real latency measurements. The backup CPU-seconds metric is a resource proxy, not a cloud bill.
 
-The fixed TTL policy is a simplified interpretation of the public CPU-size fallback rule, scoped to compatibility class; it is not WarpBuild's code. All policies share the same primary allocator with identical candidate count (16 by default). The delayed observer sees stamped free-capacity snapshots after deterministic 0–250ms jitter; duplicate events arrive later, and the experiments drop every 101st event (one sensitivity run drops every 20th with up to 2s delay). The exact index policy is an idealized comparator. The adaptive-backoff and adaptive-fast policies provide stronger non-event baselines. A real deployment must include finite control-plane rate limits and a cost model for event ingestion; this experiment does not price those costs.
+The fixed TTL policy is a simplified interpretation of the public CPU-size fallback rule, scoped to compatibility class; it is not any provider's implementation. All policies share the same primary allocator with identical candidate count (16 by default). The delayed observer sees stamped free-capacity snapshots after deterministic 0–250ms jitter; duplicate events arrive later, and the experiments drop every 101st event (one sensitivity run drops every 20th with up to 2s delay). The exact index policy is an idealized comparator. The adaptive-backoff and adaptive-fast policies provide stronger non-event baselines. A real deployment must include finite control-plane rate limits and a cost model for event ingestion; this experiment does not price those costs.
 
 ## Correctness and performance
 
@@ -32,4 +24,12 @@ The 24-worker stress program makes real concurrent Go calls. It uses modeled hos
 
 ## Stop/go criteria
 
-The initial targets were 30% lower overflow, 20% lower p99 start time and zero placement violations. The million-job runs show promising overflow and failed-probe reductions against separate baselines, but do not meet the p99 goal. Gated recovery sometimes uses more failed probes than tuned adaptive backoff. No universal win is established. Further work should be constrained to validating the routing trade-off with real allocator events at a fixed probe budget; not building a speculative full scheduler or claiming direct applicability to two companies without evidence.
+The initial targets were 30% lower overflow, 20% lower p99 start time and zero placement violations. The million-job runs show promising overflow and failed-probe reductions against separate baselines, but do not meet the p99 goal. Gated recovery sometimes uses more failed probes than tuned adaptive backoff. No universal win is established. Further work should be constrained to validating the routing trade-off with real allocator events at a fixed probe budget; not building a speculative full scheduler or claiming provider-specific applicability without evidence.
+
+## Industry prior art and source attribution
+
+- [Published primary/backup routing architecture](https://www.warpbuild.com/blog/scheduling-ci-jobs): a size-dependent 30-second exclusion window after a failed placement. The fixed-cooldown model is a simplified comparator, not the published system's code.
+- [Published runner cache architecture](https://usejog.com/docs/runners/): host-local disk, same-datacenter peers and durable object storage. The [December 12, 2026 terms](https://usejog.com/legal/) mention future cache priority for certain prepaid plans; that does not establish a host placement roadmap.
+- [Published capacity diagnostics](https://docs.avrea.com/changelog/): fragmented capacity and placement restrictions can prevent admission despite aggregate resources being available.
+
+These public sources establish relevant problem families, not unresolved defects or verified production integrations. No private scheduler implementation or customer trace was used.

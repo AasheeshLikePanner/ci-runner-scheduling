@@ -41,4 +41,4 @@ All immediate runs have 8s modeled p99, all wait runs 8.25s. Immediate results m
 
 ## Commercial applicability
 
-WarpBuild's published 30s fallback policy motivated this investigation. Jog and Avrea have related capacity and placement constraints, but the exact shared unresolved gap, authority integration contract, and benefits against private implementations are not verified. A live scheduler adapter, production traces and a deployment-level evaluation are prerequisites for a company-specific performance claim. The original p99 improvement target was not met. This completes the bounded local feasibility study, not a production scheduler rollout.
+The documented fixed-cooldown policy is a simplified comparator. A live scheduler adapter, representative production traces and deployment-level evaluation are required before making any provider-specific performance claim. The original p99 improvement target was not met. This completes the local feasibility study, not a production scheduler rollout.

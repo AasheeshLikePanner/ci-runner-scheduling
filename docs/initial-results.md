@@ -2,9 +2,9 @@
 
 A capacity-aware routing experiment for CI compute fleets. It asks whether a runner should try the primary fleet again when capacity returns, rather than blindly waiting for a negative-cache TTL to expire.
 
-The motivation is WarpBuild's [published scheduling design](https://www.warpbuild.com/blog/scheduling-ci-jobs): when primary placement fails, the router directs jobs of that size or larger to backup infrastructure for 30 seconds. That is a sensible way to avoid repeated failed placement requests. But a fixed TTL can outlive the capacity shortage that caused it. This prototype evaluates the trade-off using a versioned capacity feed and short, shape-specific negative caching.
+The modeled fixed-cooldown policy sends jobs of the same size or larger to backup infrastructure for 30 seconds after failed primary placement. This is a reasonable way to limit repeated failed requests, but a cooldown may outlive the capacity shortage. The experiment evaluates that trade-off using versioned capacity observations and shape-specific negative caching. See [source attribution](research.md).
 
-This is an independent feasibility prototype, not an integration with WarpBuild, Jog or Avrea. The results below come from synthetic workload replay and actual local Go engine calls. No customer traces, company credentials, live CI infrastructure, or production cost data were used.
+This is an independent feasibility prototype, not a production provider integration. The results below come from synthetic workload replay and actual local Go engine calls. No customer traces, company credentials, live CI infrastructure, or production cost data were used.
 
 ## Results
 
@@ -70,7 +70,7 @@ go run ./cmd/stress -hosts 10000 -jobs 1000000 -workers 24 -updates 100000
 go test -run '^$' -bench 'Benchmark(Concurrent)?Placement$' -benchtime=200000x -count=3 ./placement
 ```
 
-`sh scripts/reproduce.sh` reruns the result matrix locally. See [research notes and limitations](research.md) for the model, company-specific fit and proposed integration contract.
+`sh scripts/reproduce.sh` reruns the result matrix locally. See [research notes and limitations](research.md) for the model, integration assumptions and proposed integration contract.
 
 ## What is not solved yet
 
