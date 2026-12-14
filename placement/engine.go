@@ -213,6 +213,31 @@ func (e *Engine) TryReserve(j Job, samples int, preserve bool) (Reservation, err
 }
 
 func (e *Engine) reserveLocked(j Job, samples int, preserve, countMiss bool) (Reservation, error) {
+	return e.reservePreferredLocked(j, samples, preserve, countMiss, nil, 0)
+}
+
+// ReservePreferred accepts at most 64 advisory warm-host candidates. The caller
+// must obtain these from its own authorized cache namespace. Hints never grant
+// capacity: eligibility and reservation are checked under the same engine lock.
+// maxPenalty bounds the extra normalized fragmentation score (0..2048).
+// When preserve is set a hint cannot eliminate more larger CPU shapes than the
+// baseline selection. Cache contents are neither read nor exposed by this API.
+// Hints are advisory, not part of job identity; retries return the same token.
+func (e *Engine) ReservePreferred(j Job, samples int, preserve bool, preferred []int, maxPenalty int64) (Reservation, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(preferred) > 64 || maxPenalty < 0 || maxPenalty > 2048 {
+		return Reservation{}, ErrInvalid
+	}
+	for _, id := range preferred {
+		if id < 0 || id >= len(e.hosts) {
+			return Reservation{}, ErrInvalid
+		}
+	}
+	return e.reservePreferredLocked(j, samples, preserve, true, preferred, maxPenalty)
+}
+
+func (e *Engine) reservePreferredLocked(j Job, samples int, preserve, countMiss bool, preferred []int, maxPenalty int64) (Reservation, error) {
 	if j.ID == 0 || j.Shape < 0 || j.Shape >= len(e.shapes) || samples < 1 {
 		return Reservation{}, ErrInvalid
 	}
@@ -239,6 +264,9 @@ func (e *Engine) reserveLocked(j Job, samples int, preserve, countMiss bool) (Re
 	best := e.choose(j.Shape, samples, preserve)
 	if best < 0 {
 		panic("capacity index invariant violated")
+	}
+	if len(preferred) > 0 {
+		best = e.prefer(j.Shape, best, preserve, preferred, maxPenalty)
 	}
 	if e.token == ^uint64(0) {
 		return Reservation{}, ErrConflict
@@ -268,18 +296,7 @@ func (e *Engine) choose(shape, samples int, preserve bool) int {
 	classMask := e.classShapes[e.shapes[shape].Class]
 	useSummary := !e.linearScan && e.counts[shape] <= n/128
 	visit := func(id int) {
-		h := e.hosts[id]
-		before := h.Total.sub(h.used)
-		after := before.sub(need)
-		v := int64(after.CPU)*1024/int64(h.Total.CPU) + int64(after.RAM)*1024/int64(h.Total.RAM)
-		if preserve {
-			for remaining := classMask; remaining != 0; remaining &= remaining - 1 {
-				s := e.shapes[bits.TrailingZeros64(remaining)]
-				if s.Need.CPU > need.CPU && before.fits(s.Need) && !after.fits(s.Need) {
-					v += 256
-				}
-			}
-		}
+		v, _ := placementScore(e.hosts[id], need, classMask, e.shapes, preserve)
 		if best < 0 || v < score {
 			best, score = id, v
 		}
@@ -315,6 +332,48 @@ func (e *Engine) choose(shape, samples int, preserve bool) int {
 	if best >= 0 {
 		e.cursor[shape] = (best + 1) % n
 	}
+	return best
+}
+
+// placementScore uses the existing binpack and larger-CPU-shape heuristic.
+func placementScore(h hostState, need Resources, classMask uint64, shapes []Shape, preserve bool) (int64, int) {
+	before := h.Total.sub(h.used)
+	after := before.sub(need)
+	v := int64(after.CPU)*1024/int64(h.Total.CPU) + int64(after.RAM)*1024/int64(h.Total.RAM)
+	lost := 0
+	if preserve {
+		for remaining := classMask; remaining != 0; remaining &= remaining - 1 {
+			s := shapes[bits.TrailingZeros64(remaining)]
+			if s.Need.CPU > need.CPU && before.fits(s.Need) && !after.fits(s.Need) {
+				lost++
+			}
+		}
+	}
+	return v + 256*int64(lost), lost
+}
+
+func (e *Engine) prefer(shape, baseline int, preserve bool, candidates []int, slack int64) int {
+	s := e.shapes[shape]
+	classMask := e.classShapes[s.Class]
+	baseScore, baseLost := placementScore(e.hosts[baseline], s.Need, classMask, e.shapes, preserve)
+	best := -1
+	var score int64
+	for _, id := range candidates {
+		if e.masks[shape][id/64]&(uint64(1)<<uint(id%64)) == 0 {
+			continue
+		}
+		v, lost := placementScore(e.hosts[id], s.Need, classMask, e.shapes, preserve)
+		if lost > baseLost || v > baseScore+slack {
+			continue
+		}
+		if best < 0 || v < score {
+			best, score = id, v
+		}
+	}
+	if best < 0 {
+		return baseline
+	}
+	e.cursor[shape] = (best + 1) % len(e.hosts)
 	return best
 }
 

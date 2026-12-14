@@ -1,0 +1,5 @@
+{"Policy":"binpack","Seed":42,"Load":1,"Skew":true,"Hosts":10000,"Jobs":1000000,"WarmPrimary":774,"ColdPrimary":999226,"Overflow":0,"LargeOverflow":0,"WallSeconds":1.928166891,"Validated":true}
+{"Policy":"warm-strict","Seed":42,"Load":1,"Skew":true,"Hosts":10000,"Jobs":1000000,"WarmPrimary":337913,"ColdPrimary":662087,"Overflow":0,"LargeOverflow":0,"WallSeconds":2.223260452,"Validated":true}
+{"Policy":"warm-bounded","Seed":42,"Load":1,"Skew":true,"Hosts":10000,"Jobs":1000000,"WarmPrimary":495224,"ColdPrimary":504776,"Overflow":0,"LargeOverflow":0,"WallSeconds":1.849806106,"Validated":true}
+{"Policy":"warm-loose","Seed":42,"Load":1,"Skew":true,"Hosts":10000,"Jobs":1000000,"WarmPrimary":680547,"ColdPrimary":319453,"Overflow":0,"LargeOverflow":0,"WallSeconds":1.6297358769999999,"Validated":true}
+{"Policy":"warm-adaptive","Seed":42,"Load":1,"Skew":true,"Hosts":10000,"Jobs":1000000,"WarmPrimary":680547,"ColdPrimary":319453,"Overflow":0,"LargeOverflow":0,"WallSeconds":1.5293169309999999,"Validated":true}
