@@ -1,0 +1,24 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/ci-runner-scheduling/placement
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	   20000	      1274 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	   20000	      1185 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	   20000	       825.8 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	   20000	       324.6 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	   20000	       376.2 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	   20000	       303.3 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	   20000	      4555 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	   20000	      5534 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	   20000	      6173 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	   20000	       331.2 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	   20000	       345.7 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	   20000	       378.3 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	   20000	     12172 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	   20000	     12027 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	   20000	     11558 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	   20000	       625.3 ns/op	     188 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	   20000	       697.8 ns/op	     187 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	   20000	       482.0 ns/op	     187 B/op	       0 allocs/op
+PASS
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	2.066s

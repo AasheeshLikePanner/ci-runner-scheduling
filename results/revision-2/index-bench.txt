@@ -1,0 +1,48 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/ci-runner-scheduling/placement
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	  100000	       764.1 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	  100000	       629.0 ns/op	     158 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=true-5         	  100000	       596.6 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	  100000	       236.9 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	  100000	       259.3 ns/op	     158 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=10000/linear=false-5        	  100000	       256.4 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	  100000	      4244 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	  100000	      4335 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=true-5        	  100000	      4186 ns/op	     158 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	  100000	       375.4 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	  100000	       332.7 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=100000/linear=false-5       	  100000	       514.4 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	  100000	      8981 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	  100000	      8253 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=true-5       	  100000	      8286 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	  100000	       985.7 ns/op	     157 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	  100000	       530.7 ns/op	     158 B/op	       0 allocs/op
+BenchmarkSparsePlacement/hosts=1000000/linear=false-5      	  100000	       402.1 ns/op	     157 B/op	       0 allocs/op
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5   	  100000	       342.0 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5   	  100000	       350.3 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5   	  100000	       337.8 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5  	  100000	       439.3 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5  	  100000	       389.3 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5  	  100000	       362.3 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5  	  100000	       362.1 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5  	  100000	       467.7 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5  	  100000	       448.8 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5 	  100000	       465.0 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5 	  100000	       362.7 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5 	  100000	       795.8 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5 	  100000	       485.5 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5 	  100000	       386.5 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5 	  100000	       461.4 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5         	  100000	       415.9 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5         	  100000	       531.7 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5         	  100000	       452.5 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5         	  100000	       908.6 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5         	  100000	       849.9 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5         	  100000	       875.7 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5        	  100000	       426.4 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5        	  100000	       458.6 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5        	  100000	       419.0 ns/op
+PASS
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	6.447s

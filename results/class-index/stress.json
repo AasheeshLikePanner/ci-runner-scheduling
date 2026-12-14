@@ -1,0 +1,1 @@
+{"authority_requests":1000000,"host_updates":100000,"hosts":10000,"invariant_violations":0,"jobs":1000000,"logical_jobs_per_second":394508.0473189474,"negative_admission_checks":0,"overflow":0,"primary":1000000,"stale_updates_rejected":100000,"stale_updates_tested":100000,"submit_p50_ns":871,"submit_p95_ns":3635,"submit_p99_ns":111252,"wall_seconds":2.534802539,"workers":24}

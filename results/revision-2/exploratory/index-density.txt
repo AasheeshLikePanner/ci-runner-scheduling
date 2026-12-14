@@ -1,0 +1,30 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/ci-runner-scheduling/placement
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5         	  100000	       661.8 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5         	  100000	       498.9 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=true-5         	  100000	       871.5 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5        	  100000	       400.3 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5        	  100000	       449.4 ns/op
+BenchmarkPlacementDensity/eligible_every=1/linear=false-5        	  100000	       347.2 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5        	  100000	       516.1 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5        	  100000	       460.3 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=true-5        	  100000	       483.7 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5       	  100000	       744.3 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5       	  100000	       751.2 ns/op
+BenchmarkPlacementDensity/eligible_every=10/linear=false-5       	  100000	       597.2 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5       	  100000	       595.8 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5       	  100000	       514.0 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=true-5       	  100000	       530.7 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5      	  100000	       523.1 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5      	  100000	       596.0 ns/op
+BenchmarkPlacementDensity/eligible_every=100/linear=false-5      	  100000	       760.2 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5      	  100000	      1347 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5      	  100000	      1116 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=true-5      	  100000	      1142 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5     	  100000	       580.4 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5     	  100000	       775.4 ns/op
+BenchmarkPlacementDensity/eligible_every=1000/linear=false-5     	  100000	      1265 ns/op
+PASS
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	1.974s

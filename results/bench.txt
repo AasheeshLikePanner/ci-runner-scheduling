@@ -1,0 +1,12 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/flux-ci/placement
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPlacement-5             	  200000	       493.4 ns/op	     157 B/op	       0 allocs/op
+BenchmarkPlacement-5             	  200000	       507.9 ns/op	     157 B/op	       0 allocs/op
+BenchmarkPlacement-5             	  200000	       398.6 ns/op	     157 B/op	       0 allocs/op
+BenchmarkConcurrentPlacement-5   	  200000	       509.1 ns/op	     157 B/op	       0 allocs/op
+BenchmarkConcurrentPlacement-5   	  200000	       508.8 ns/op	     157 B/op	       0 allocs/op
+BenchmarkConcurrentPlacement-5   	  200000	       525.4 ns/op	     157 B/op	       0 allocs/op
+PASS
+ok  	github.com/AasheeshLikePanner/flux-ci/placement	0.619s

@@ -1,0 +1,18 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/ci-runner-scheduling/placement
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkClassPlacement/classes=1-5         	   30000	      2454 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=1-5         	   30000	      2393 ns/op	     249 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=1-5         	   30000	      2453 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=4-5         	   30000	       987.7 ns/op	     249 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=4-5         	   30000	      1039 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=4-5         	   30000	       955.1 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=16-5        	   30000	       609.6 ns/op	     249 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=16-5        	   30000	       649.1 ns/op	     249 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=16-5        	   30000	       572.4 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=64-5        	   30000	       495.7 ns/op	     250 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=64-5        	   30000	       537.1 ns/op	     249 B/op	       0 allocs/op
+BenchmarkClassPlacement/classes=64-5        	   30000	       531.4 ns/op	     250 B/op	       0 allocs/op
+PASS
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	0.447s

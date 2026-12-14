@@ -1,0 +1,1 @@
+{"completed":999927,"host_updates":100000,"hosts":10000,"invariant_violations":0,"jobs":1000000,"logical_jobs_per_second":646130.884749702,"no_capacity":73,"reserve_p50_ns":491,"reserve_p95_ns":1512,"reserve_p99_ns":85075,"stale_updates_rejected":100000,"wall_seconds":1.547674045,"workers":24}
