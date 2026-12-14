@@ -4,9 +4,15 @@ Experiments in capacity-aware routing for CI compute fleets. When primary placem
 
 Motivated by [WarpBuild's published scheduling architecture](https://www.warpbuild.com/blog/scheduling-ci-jobs). [Jog](https://usejog.com/docs/runners/) and [Avrea](https://docs.avrea.com/changelog/) operate related runner infrastructure, but their private placement implementations and the applicability of this optimization are unverified. This is independent research, not a production integration or a claim that any company has an unsolved bug.
 
+## Durability and verification
+
+The optional Linux/macOS `placement.Journal` serializes commands, writes a checksummed frame, and fsyncs before applying the command or returning a decision. Restart replays the log under an exclusive advisory writer lock. Incomplete final frames are truncated; complete corrupt frames fail closed. A command whose acknowledgement was lost can be replayed, so callers must retain the same job identity. A historical `Primary` decision is not permission to start a second VM: downstream provisioning must independently enforce idempotency and reconcile uncertain outcomes.
+
+A real child-process kill test recovers acknowledged reservations, overflow decisions, pending deadlines and retired IDs without a graceful shutdown. Fresh race tests and vet pass. The synchronous journal benchmark (one submit and release, two fsyncs per iteration) has a median of 689 us per pair, about 1,451 pairs/s on the local filesystem. This is deliberately reported separately from the in-memory fast path; no million-job/s durability claim is made. A fresh five-million-job in-memory run reached 982,459 logical jobs/s with zero ledger violations, while a more demanding concurrent host-update workload achieved 327,243 logical jobs/s. [Audit methodology and raw measurements](docs/audit-results.md).
+
 ## Bounded idempotency retention
 
-Long-running admission services cannot retain every completed job forever. Rather than use a TTL (which can accidentally re-admit a delayed retry), the allocator and admission authority accept an explicit finalized-ID watermark. Waiting or active work below the proposed watermark rejects the entire update. The allocator's checkpoint preserves the fence; admission decisions themselves still require durable external state for process recovery.
+Long-running admission services cannot retain every completed job forever. Rather than use a TTL (which can accidentally re-admit a delayed retry), the allocator and admission authority accept an explicit finalized-ID watermark. Waiting or active work below the proposed watermark rejects the entire update. The allocator and admission checkpoints preserve the fence. The optional local journal below persists admission commands before acknowledging them; external execution still requires reconciliation.
 
 Measured locally with 10,000 modeled hosts, 24 clients, one million unique admissions, one retry and release per successful job; median of three runs, 50,000-job retirement batches:
 
@@ -128,7 +134,7 @@ sh scripts/reproduce-v3.sh
 
 ## Limitations
 
-The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The admission authority retains decisions in memory until explicitly retired and does not persist pending or overflow state. The retirement watermark is only safe when a trusted external coordinator has durably finalized the entire ID prefix, including overflow and gaps. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
+The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The single-node journal has no log compaction or group commit. The in-memory admission authority retains decisions until explicitly retired. Its checkpoints and optional journal recover pending and overflow decisions; neither implements distributed failover. The retirement watermark is only safe when a trusted external coordinator has durably finalized the entire ID prefix, including overflow and gaps. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
 
 ### Placement-class indexing
 

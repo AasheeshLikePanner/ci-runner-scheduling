@@ -89,3 +89,28 @@ func TestAdmissionCheckpointRecovery(t *testing.T) {
 		t.Fatal("accepted duplicate waiting record")
 	}
 }
+
+func TestAdmissionCheckpointRejectsMismatchedShape(t *testing.T) {
+	a, e := NewAdmission([]Shape{{Need: Resources{1, 1}}, {Need: Resources{2, 2}}}, []Host{{ID: 0, Total: Resources{2, 2}, Online: true, Version: 1}}, 1, 0, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e = a.Submit(Job{1, 0}, 0, 0); e != nil {
+		t.Fatal(e)
+	}
+	p := filepath.Join(t.TempDir(), "snapshot")
+	if e = a.Checkpoint(p); e != nil {
+		t.Fatal(e)
+	}
+	var image admissionImage
+	if e = readSnapshot(p, &image); e != nil {
+		t.Fatal(e)
+	}
+	image.Records[0].Decision.Job.Shape = 1
+	if e = writeSnapshot(p, image); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = RestoreAdmission(p); e == nil {
+		t.Fatal("accepted mismatched decision and allocation shape")
+	}
+}

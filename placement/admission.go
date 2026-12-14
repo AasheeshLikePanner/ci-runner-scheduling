@@ -275,7 +275,7 @@ func (a *Admission) Check() error {
 		}
 		for f := a.queues[i].Front(); f != nil; f = f.Next() {
 			r := f.Value.(*admissionRecord)
-			if r.elem != f || r.decision.State != Waiting || r.decision.Job.Shape != i || r.heapIndex < 0 || r.heapIndex >= len(a.deadlines) || a.deadlines[r.heapIndex] != r {
+			if a.records[r.decision.Job.ID] != r || r.elem != f || r.decision.State != Waiting || r.decision.Job.Shape != i || r.heapIndex < 0 || r.heapIndex >= len(a.deadlines) || a.deadlines[r.heapIndex] != r {
 				return ErrConflict
 			}
 			n++
@@ -301,7 +301,7 @@ func (a *Admission) Check() error {
 			}
 		case Primary:
 			primary++
-			if !exists || rec.r != r.decision.Reservation || r.elem != nil {
+			if !exists || rec.r != r.decision.Reservation || rec.r.Shape != r.decision.Job.Shape || rec.r.JobID != id || r.elem != nil {
 				return ErrConflict
 			}
 		case Overflow:
