@@ -29,7 +29,12 @@ type admissionImageRecord struct {
 func (a *Admission) Checkpoint(path string) error {
 	a.checkpointMu.Lock()
 	defer a.checkpointMu.Unlock()
+	return writeSnapshot(path, a.snapshot())
+}
+
+func (a *Admission) snapshot() admissionImage {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	c := admissionImage{Format: 1, Engine: a.engine.snapshotLocked(), Samples: a.samples, Limit: a.limit, Preserve: a.preserve, Now: a.now, Stats: a.stats, RetiredRequests: a.retiredRequests, Records: make([]admissionImageRecord, 0, len(a.records)), WaitingOrder: make([]uint64, 0, a.pending)}
 	for _, r := range a.records {
 		c.Records = append(c.Records, admissionImageRecord{r.decision, r.deadline})
@@ -39,8 +44,7 @@ func (a *Admission) Checkpoint(path string) error {
 			c.WaitingOrder = append(c.WaitingOrder, f.Value.(*admissionRecord).decision.Job.ID)
 		}
 	}
-	a.mu.Unlock()
-	return writeSnapshot(path, c)
+	return c
 }
 
 // RestoreAdmission reconstructs the exact waiting order, reservations and
@@ -50,6 +54,10 @@ func RestoreAdmission(path string) (*Admission, error) {
 	if err := readSnapshot(path, &c); err != nil {
 		return nil, err
 	}
+	return restoreAdmissionImage(c)
+}
+
+func restoreAdmissionImage(c admissionImage) (*Admission, error) {
 	if c.Format != 1 || c.Samples < 1 || c.Limit < 0 || c.Now < 0 || len(c.WaitingOrder) > c.Limit || c.Stats.PeakPending < uint64(len(c.WaitingOrder)) {
 		return nil, ErrInvalid
 	}

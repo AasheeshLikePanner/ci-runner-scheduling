@@ -20,16 +20,36 @@ import (
 // It is a single-node log, not replicated consensus or external VM fencing.
 // A complete but unacknowledged command may be replayed after a crash. Clients
 // must retry with the same identity and reconcile external execution separately.
-// Never unlink or replace a live journal; the advisory lock is on its inode.
-// Log compaction is not implemented; use this only with bounded log lifetimes.
+// Never externally unlink or replace a live journal, or access it by a hard-link
+// alias. Compact swaps locked inodes internally. Do not mix older writers.
 type Journal struct {
-	mu     sync.Mutex
+	path    string
+	mu      sync.Mutex // serializes disk and authoritative state
+	queueMu sync.Mutex
+	pending []*journalRequest
+	drained chan struct{}
+	closing bool
+	// The queue is bounded; only one drain goroutine exists at a time.
 	f      *os.File
 	a      *Admission
 	failed error
 }
 
 var ErrJournalUnavailable = errors.New("admission journal unavailable")
+var ErrJournalBusy = errors.New("admission journal queue full")
+
+const journalBatchSize = 128
+const journalQueueLimit = 4096
+
+type journalResult struct {
+	decision Decision
+	events   []Decision
+	err      error
+}
+type journalRequest struct {
+	op   journalCommand
+	done chan journalResult
+}
 
 const maxJournalFrame = 256 << 20
 
@@ -39,6 +59,7 @@ type journalConfig struct {
 	Hosts          []Host
 	Samples, Limit int
 	Preserve       bool
+	Image          *admissionImage `json:",omitempty"`
 }
 
 type journalCommand struct {
@@ -56,6 +77,10 @@ func lockJournal(f *os.File) error {
 
 // CreateJournal creates a new log; it never overwrites existing state.
 func CreateJournal(path string, shapes []Shape, hosts []Host, samples, limit int, preserve bool) (*Journal, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
 	a, err := NewAdmission(shapes, hosts, samples, limit, preserve)
 	if err != nil {
 		return nil, err
@@ -73,7 +98,7 @@ func CreateJournal(path string, shapes []Shape, hosts []Host, samples, limit int
 	if err = lockJournal(f); err != nil {
 		return nil, err
 	}
-	if err = appendJournal(f, journalConfig{1, shapes, hosts, samples, limit, preserve}); err != nil {
+	if err = appendJournal(f, journalConfig{Format: 1, Shapes: shapes, Hosts: hosts, Samples: samples, Limit: limit, Preserve: preserve}); err != nil {
 		return nil, err
 	}
 	d, err := os.Open(filepath.Dir(path))
@@ -86,12 +111,16 @@ func CreateJournal(path string, shapes []Shape, hosts []Host, samples, limit int
 		return nil, err
 	}
 	ok = true
-	return &Journal{f: f, a: a}, nil
+	return &Journal{f: f, a: a, path: path}, nil
 }
 
 // OpenJournal recovers a log. Only an incomplete final frame is discarded.
 // A complete frame with a bad checksum or malformed header fails closed.
 func OpenJournal(path string) (*Journal, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return nil, err
@@ -105,14 +134,30 @@ func OpenJournal(path string) (*Journal, error) {
 	if err = lockJournal(f); err != nil {
 		return nil, err
 	}
+	// A racing opener may have opened the old inode just before compaction.
+	// After locking it, verify it is still the inode named by the path.
+	if err = checkJournalPath(f, path); err != nil {
+		return nil, err
+	}
 	var c journalConfig
 	if err = readJournal(f, &c); err != nil {
 		return nil, fmt.Errorf("journal config: %w", err)
 	}
-	if c.Format != 1 {
+	var a *Admission
+	switch c.Format {
+	case 1:
+		if c.Image != nil {
+			return nil, ErrInvalid
+		}
+		a, err = NewAdmission(c.Shapes, c.Hosts, c.Samples, c.Limit, c.Preserve)
+	case 2:
+		if c.Image == nil || len(c.Shapes) != 0 || len(c.Hosts) != 0 || c.Samples != 0 || c.Limit != 0 || c.Preserve {
+			return nil, ErrInvalid
+		}
+		a, err = restoreAdmissionImage(*c.Image)
+	default:
 		return nil, ErrInvalid
 	}
-	a, err := NewAdmission(c.Shapes, c.Hosts, c.Samples, c.Limit, c.Preserve)
 	if err != nil {
 		return nil, err
 	}
@@ -152,16 +197,24 @@ func OpenJournal(path string) (*Journal, error) {
 		return nil, err
 	}
 	ok = true
-	return &Journal{f: f, a: a}, nil
+	return &Journal{f: f, a: a, path: path}, nil
 }
 
 func appendJournal(f *os.File, value any) error {
-	b, err := json.Marshal(value)
+	frame, err := encodeJournal(value)
 	if err != nil {
 		return err
 	}
+	return syncJournal(f, frame)
+}
+
+func encodeJournal(value any) ([]byte, error) {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
 	if len(b) == 0 || len(b) > maxJournalFrame {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	var header [8]byte
 	n := uint32(len(b))
@@ -172,8 +225,16 @@ func appendJournal(f *os.File, value any) error {
 	frame = append(frame, header[:]...)
 	frame = append(frame, b...)
 	frame = append(frame, sum[:]...)
-	if _, err = f.Write(frame); err != nil {
+	return frame, nil
+}
+
+func syncJournal(f *os.File, frame []byte) error {
+	n, err := f.Write(frame)
+	if err != nil {
 		return err
+	}
+	if n != len(frame) {
+		return io.ErrShortWrite
 	}
 	return f.Sync()
 }
@@ -254,19 +315,88 @@ func (j *Journal) available() error {
 	return nil
 }
 
+// execute queues a command before any mutation. Concurrent callers share a
+// single sync; each receives its own result in journal order. A saturated
+// queue returns ErrJournalBusy before accepting the command, so retry is safe.
 func (j *Journal) execute(op journalCommand) (Decision, []Decision, error) {
+	r := &journalRequest{op: op, done: make(chan journalResult, 1)}
+	j.queueMu.Lock()
+	if j.closing {
+		j.queueMu.Unlock()
+		return Decision{}, nil, ErrJournalUnavailable
+	}
+	if len(j.pending) >= journalQueueLimit {
+		j.queueMu.Unlock()
+		return Decision{}, nil, ErrJournalBusy
+	}
+	j.pending = append(j.pending, r)
+	if j.drained == nil {
+		j.drained = make(chan struct{})
+		go j.drainJournal()
+	}
+	j.queueMu.Unlock()
+	v := <-r.done
+	return v.decision, v.events, v.err
+}
+
+func (j *Journal) drainJournal() {
+	var batch [journalBatchSize]*journalRequest
+	for {
+		j.queueMu.Lock()
+		n := min(len(j.pending), len(batch))
+		if n == 0 {
+			close(j.drained)
+			j.drained = nil
+			j.queueMu.Unlock()
+			return
+		}
+		copy(batch[:n], j.pending[:n])
+		clear(j.pending[:n])
+		j.pending = j.pending[n:]
+		if len(j.pending) == 0 {
+			j.pending = nil
+		}
+		j.queueMu.Unlock()
+		j.commitJournalBatch(batch[:n])
+		clear(batch[:n])
+	}
+}
+
+// The frames are individually checksummed and remain backward compatible with
+// old logs. A crash can retain a prefix of an unacknowledged batch. No success
+// is returned until the whole batch has been synced and its command applied.
+func (j *Journal) commitJournalBatch(batch []*journalRequest) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := j.available(); err != nil {
-		return Decision{}, nil, err
+	err := j.available()
+	if err == nil {
+		var frames []byte
+		for _, r := range batch {
+			frame, e := encodeJournal(r.op)
+			if e != nil {
+				err = e
+				break
+			}
+			frames = append(frames, frame...)
+		}
+		if err == nil {
+			err = syncJournal(j.f, frames)
+		}
+		if err != nil {
+			// No further writes after uncertain persistence. Reopen to
+			// reconcile any complete frames before accepting new commands.
+			j.failed = err
+			err = j.available()
+		}
 	}
-	if err := appendJournal(j.f, op); err != nil {
-		// After a partial write or uncertain sync, never append again in this
-		// process. Reopen and reconcile the committed prefix before proceeding.
-		j.failed = err
-		return Decision{}, nil, j.available()
+	for _, r := range batch {
+		if err != nil {
+			r.done <- journalResult{err: err}
+			continue
+		}
+		d, events, e := r.op.apply(j.a)
+		r.done <- journalResult{d, events, e}
 	}
-	return op.apply(j.a)
 }
 
 func (j *Journal) Submit(job Job, now, deadline int64) (Decision, []Decision, error) {
@@ -315,6 +445,13 @@ func (j *Journal) Check() error {
 	return j.a.Check()
 }
 func (j *Journal) Close() error {
+	j.queueMu.Lock()
+	j.closing = true
+	drained := j.drained
+	j.queueMu.Unlock()
+	if drained != nil {
+		<-drained
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.f == nil {

@@ -4,11 +4,32 @@ Experiments in capacity-aware routing for CI compute fleets. When primary placem
 
 Motivated by [WarpBuild's published scheduling architecture](https://www.warpbuild.com/blog/scheduling-ci-jobs). [Jog](https://usejog.com/docs/runners/) and [Avrea](https://docs.avrea.com/changelog/) operate related runner infrastructure, but their private placement implementations and the applicability of this optimization are unverified. This is independent research, not a production integration or a claim that any company has an unsolved bug.
 
+## Durable admission at scale
+
+Concurrent journal callers now share a disk sync in bounded batches. Every command retains its own checksummed frame and receives a result only after the batch sync and ordered state-machine application. Compaction atomically replaces the log with a durable, checksummed state image under an exclusive writer lock; late retries remain fenced after restart. A full queue returns a retryable error before accepting work.
+
+Same durable submit/release pair benchmark, median of three runs on the local filesystem, four Go execution threads:
+
+| Clients | One sync per command | Group commit | Throughput ratio |
+|---:|---:|---:|---:|
+| 1 | 450 us/pair | 497 us/pair | 0.91x |
+| 8 | 587 us/pair | 155 us/pair | 3.79x |
+| 24 | 514 us/pair | 56.4 us/pair | 9.12x |
+| 64 | 534 us/pair | 29.6 us/pair | 18.1x |
+
+These are inverse aggregate throughput, not individual request latency. A separate **one-million-job** durable stress run (64 clients, 10,000 modeled hosts, one submit + one identical retry + one release per job, retirement and compaction every 10,000 jobs) achieved **27,876 logical jobs/s**, p99 submit 2.43 ms, zero observed ledger violations and 101 sampled delayed retries rejected. Peak measured journal size before compaction 8.77 MB; last compacted size 1.00 MB; longest retire/compact barrier 16.6 ms. Restart and invariant checks succeeded. All jobs fit on primary in this throughput workload; it does not exercise routing saturation or start VMs. [Raw results and methodology](docs/group-commit-results.md).
+
+```sh
+GOMAXPROCS=4 go test ./placement -run '^$' -bench '^BenchmarkJournalParallel$' -benchtime=300ms -count=3
+GOMAXPROCS=4 go run ./cmd/journal-stress -jobs 1000000 -workers 64 -hosts 10000
+GOMAXPROCS=4 go test -race ./...
+```
+
 ## Durability and verification
 
-The optional Linux/macOS `placement.Journal` serializes commands, writes a checksummed frame, and fsyncs before applying the command or returning a decision. Restart replays the log under an exclusive advisory writer lock. Incomplete final frames are truncated; complete corrupt frames fail closed. A command whose acknowledgement was lost can be replayed, so callers must retain the same job identity. A historical `Primary` decision is not permission to start a second VM: downstream provisioning must independently enforce idempotency and reconcile uncertain outcomes.
+The optional Linux/macOS `placement.Journal` serializes commands, writes checksummed frames, and fsyncs before applying the commands or returning decisions. Restart replays the log under an exclusive advisory writer lock. Incomplete final frames are truncated; complete corrupt frames fail closed. A command whose acknowledgement was lost can be replayed, so callers must retain the same job identity. A historical `Primary` decision is not permission to start a second VM: downstream provisioning must independently enforce idempotency and reconcile uncertain outcomes.
 
-A real child-process kill test recovers acknowledged reservations, overflow decisions, pending deadlines and retired IDs without a graceful shutdown. Fresh race tests and vet pass. The synchronous journal benchmark (one submit and release, two fsyncs per iteration) has a median of 689 us per pair, about 1,451 pairs/s on the local filesystem. This is deliberately reported separately from the in-memory fast path; no million-job/s durability claim is made. A fresh five-million-job in-memory run reached 982,459 logical jobs/s with zero ledger violations, while a more demanding concurrent host-update workload achieved 327,243 logical jobs/s. [Audit methodology and raw measurements](docs/audit-results.md).
+A real child-process kill test recovers acknowledged reservations, overflow decisions, pending deadlines and retired IDs without a graceful shutdown. Fresh race tests and vet pass. The earlier synchronous journal benchmark (one submit and release, two fsyncs per iteration) has a median of 689 us per pair, about 1,451 pairs/s on the local filesystem. This is deliberately reported separately from the in-memory fast path; no million-job/s durability claim is made. A fresh five-million-job in-memory run reached 982,459 logical jobs/s with zero ledger violations, while a more demanding concurrent host-update workload achieved 327,243 logical jobs/s. [Audit methodology and raw measurements](docs/audit-results.md).
 
 ## Bounded idempotency retention
 
@@ -134,7 +155,7 @@ sh scripts/reproduce-v3.sh
 
 ## Limitations
 
-The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The single-node journal has no log compaction or group commit. The in-memory admission authority retains decisions until explicitly retired. Its checkpoints and optional journal recover pending and overflow decisions; neither implements distributed failover. The retirement watermark is only safe when a trusted external coordinator has durably finalized the entire ID prefix, including overflow and gaps. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
+The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The single-node journal supports group commit and synchronous compaction; it is not replicated. Compaction blocks admission, needs temporary disk space and rejects images above the frame size limit. No network authentication, tenant isolation, encryption at rest or external VM fencing is implemented. Journals require an operator-controlled directory and private files; do not mix old and new writer versions. The in-memory admission authority retains decisions until explicitly retired. Its checkpoints and optional journal recover pending and overflow decisions; neither implements distributed failover. The retirement watermark is only safe when a trusted external coordinator has durably finalized the entire ID prefix, including overflow and gaps. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
 
 ### Placement-class indexing
 

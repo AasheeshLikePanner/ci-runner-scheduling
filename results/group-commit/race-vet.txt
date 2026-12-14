@@ -1,0 +1,6 @@
+?   	github.com/AasheeshLikePanner/ci-runner-scheduling/cmd/admission-stress	[no test files]
+?   	github.com/AasheeshLikePanner/ci-runner-scheduling/cmd/journal-stress	[no test files]
+?   	github.com/AasheeshLikePanner/ci-runner-scheduling/cmd/retention-stress	[no test files]
+?   	github.com/AasheeshLikePanner/ci-runner-scheduling/cmd/stress	[no test files]
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/cmd/replay	(cached)
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	3.170s

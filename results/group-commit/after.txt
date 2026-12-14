@@ -1,0 +1,18 @@
+goos: linux
+goarch: amd64
+pkg: github.com/AasheeshLikePanner/ci-runner-scheduling/placement
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkJournalParallel/workers=1-4         	     622	    496864 ns/op
+BenchmarkJournalParallel/workers=1-4         	     663	    473619 ns/op
+BenchmarkJournalParallel/workers=1-4         	     626	    548349 ns/op
+BenchmarkJournalParallel/workers=8-4         	    2166	    155013 ns/op
+BenchmarkJournalParallel/workers=8-4         	    2361	    188875 ns/op
+BenchmarkJournalParallel/workers=8-4         	    2350	    142806 ns/op
+BenchmarkJournalParallel/workers=24-4        	    6290	     62366 ns/op
+BenchmarkJournalParallel/workers=24-4        	    7371	     56426 ns/op
+BenchmarkJournalParallel/workers=24-4        	    6240	     50796 ns/op
+BenchmarkJournalParallel/workers=64-4        	   14304	     29596 ns/op
+BenchmarkJournalParallel/workers=64-4        	   12970	     26978 ns/op
+BenchmarkJournalParallel/workers=64-4        	   14454	     31154 ns/op
+PASS
+ok  	github.com/AasheeshLikePanner/ci-runner-scheduling/placement	6.231s

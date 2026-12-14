@@ -53,6 +53,12 @@ func TestJournalCrashRecovery(t *testing.T) {
 		if _, e := j.ApplyHost(Host{ID: 0, Total: Resources{2, 2}, Online: true, Version: 2}, 3); e != nil {
 			t.Fatal(e)
 		}
+		if e := j.Compact(); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := j.Advance(3); e != nil {
+			t.Fatal(e)
+		}
 		fmt.Println("JOURNAL_READY")
 		for {
 			_, _ = os.Stdin.Read(make([]byte, 1))
