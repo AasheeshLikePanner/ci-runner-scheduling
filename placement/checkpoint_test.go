@@ -1,6 +1,8 @@
 package placement
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -59,5 +61,53 @@ func TestCheckpointRestore(t *testing.T) {
 	}
 	if _, err = Restore(p); err == nil {
 		t.Fatal("accepted corrupted checkpoint")
+	}
+}
+
+func TestLegacyCheckpointFormat(t *testing.T) {
+	e := fixture(t, 65)
+	r, err := e.Reserve(Job{1, 0}, 4, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "state.json")
+	if err := e.Checkpoint(p); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env envelope
+	if err := decodeStrict(b, &env); err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(env.Payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["Format"] = json.RawMessage("1")
+	delete(fields, "RetiredThrough")
+	delete(fields, "RetiredCompleted")
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err = json.Marshal(envelope{payload, sha256.Sum256(payload)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	re, err := Restore(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := re.Reserve(Job{1, 0}, 4, false); err != nil || got != r {
+		t.Fatal(got, err)
+	}
+	if err := re.Check(); err != nil {
+		t.Fatal(err)
 	}
 }

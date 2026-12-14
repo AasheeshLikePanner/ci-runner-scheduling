@@ -4,6 +4,27 @@ Experiments in capacity-aware routing for CI compute fleets. When primary placem
 
 Motivated by [WarpBuild's published scheduling architecture](https://www.warpbuild.com/blog/scheduling-ci-jobs). [Jog](https://usejog.com/docs/runners/) and [Avrea](https://docs.avrea.com/changelog/) operate related runner infrastructure, but their private placement implementations and the applicability of this optimization are unverified. This is independent research, not a production integration or a claim that any company has an unsolved bug.
 
+## Bounded idempotency retention
+
+Long-running admission services cannot retain every completed job forever. Rather than use a TTL (which can accidentally re-admit a delayed retry), the allocator and admission authority accept an explicit finalized-ID watermark. Waiting or active work below the proposed watermark rejects the entire update. The allocator's checkpoint preserves the fence; admission decisions themselves still require durable external state for process recovery.
+
+Measured locally with 10,000 modeled hosts, 24 clients, one million unique admissions, one retry and release per successful job; median of three runs, 50,000-job retirement batches:
+
+| Metric | Unbounded retention | Watermark retirement |
+|---|---:|---:|
+| Post-GC live Go heap | 236.9 MiB | 0.82 MiB |
+| Peak retained decisions | 1,000,000 | 50,000 |
+| Logical jobs/s | 441,984 | 912,163 |
+| Allocation invariant violations | 0 | 0 |
+
+A separate five-million-job run retained at most 50,000 decisions, ended at 0.85 MiB of live Go heap and rejected all 100 sampled delayed retries. Retirement runs under the authority lock; the five-million-job run had a maximum retirement duration of 17.2 ms. These measurements use a batch barrier, not an online contended latency test. They exclude real VM provisioning, RPC, persistence and actual CI execution. [Methodology and raw data](docs/retention-results.md).
+
+```sh
+GOMAXPROCS=4 go run ./cmd/retention-stress -retire=false
+GOMAXPROCS=4 go run ./cmd/retention-stress -retire=true
+GOMAXPROCS=4 go run ./cmd/retention-stress -jobs 5000000 -retire=true
+```
+
 ## Latest result: authoritative admission
 
 The final experiment moves admission into the allocator rather than trying to predict its state from delayed remote hints. One atomic request reserves primary capacity or returns a terminal overflow decision. An optional bounded deadline queue waits for a release or accepted host update. The authority owns all reservations; a mirror of an independent scheduler is not sufficient.
@@ -89,7 +110,7 @@ At 100% eligibility the median is 389 ns versus 342 ns for the reference; at 10%
 - Checkpoints: checksum, atomic replacement, ledger restoration. Not a durable WAL or a replicated state machine.
 - `cmd/replay`: deterministic routing comparisons. `cmd/stress`: concurrent allocator and host-update stress.
 
-The two-level index uses one summary bit per 64 eligibility bits; the original candidate order is preserved. The full ledger and both index levels are independently recomputed during correctness checks. Reservation retries and release use the same job identity and token. Completed job IDs are retained for the prototype lifetime; memory therefore grows with distinct jobs.
+The two-level index uses one summary bit per 64 eligibility bits; the original candidate order is preserved. The full ledger and both index levels are independently recomputed during correctness checks. Reservation retries and release use the same job identity and token. Completed decisions remain replayable until an explicit, externally finalized ID watermark retires them. Without advancing that watermark, memory still grows with distinct jobs.
 
 ## Run
 
@@ -107,7 +128,7 @@ sh scripts/reproduce-v3.sh
 
 ## Limitations
 
-The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The admission authority retains decisions in memory and does not persist pending or overflow state. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
+The replay assumes unlimited backup capacity and fixed boot times. It does not model actual CI execution, cache transfers, provider quotas, queue fairness, tenant isolation, NUMA, or real cloud bills. The routing variants and compact feed are experimental; no live Nomad adapter, RPC deployment, or distributed durability is implemented. The admission authority retains decisions in memory until explicitly retired and does not persist pending or overflow state. The retirement watermark is only safe when a trusted external coordinator has durably finalized the entire ID prefix, including overflow and gaps. The gate fences routing decisions, not the underlying external allocation side effects. Host observations are not an independent authority. Real traces and integration contracts are necessary to establish company-specific benefits. See [research notes](docs/research.md).
 
 ### Placement-class indexing
 

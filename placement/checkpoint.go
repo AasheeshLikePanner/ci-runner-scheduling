@@ -22,13 +22,15 @@ type checkpointRecord struct {
 	Done        bool
 }
 type checkpoint struct {
-	Format  int
-	Shapes  []Shape
-	Hosts   []checkpointHost
-	Records []checkpointRecord
-	Token   uint64
-	Stats   Stats
-	Cursor  []int
+	Format           int
+	Shapes           []Shape
+	Hosts            []checkpointHost
+	Records          []checkpointRecord
+	Token            uint64
+	RetiredThrough   uint64
+	RetiredCompleted int
+	Stats            Stats
+	Cursor           []int
 }
 type envelope struct {
 	Payload json.RawMessage
@@ -39,7 +41,7 @@ func (e *Engine) Checkpoint(path string) error {
 	e.checkpointMu.Lock()
 	defer e.checkpointMu.Unlock()
 	e.mu.Lock()
-	c := checkpoint{Format: 1, Shapes: append([]Shape(nil), e.shapes...), Hosts: make([]checkpointHost, len(e.hosts)), Records: make([]checkpointRecord, 0, len(e.jobs)), Token: e.token, Stats: e.stats, Cursor: append([]int(nil), e.cursor...)}
+	c := checkpoint{Format: 2, RetiredThrough: e.retiredThrough, RetiredCompleted: e.retiredCompleted, Shapes: append([]Shape(nil), e.shapes...), Hosts: make([]checkpointHost, len(e.hosts)), Records: make([]checkpointRecord, 0, len(e.jobs)), Token: e.token, Stats: e.stats, Cursor: append([]int(nil), e.cursor...)}
 	for i, h := range e.hosts {
 		c.Hosts[i] = checkpointHost{h.Host, h.revision}
 	}
@@ -109,7 +111,7 @@ func Restore(path string) (*Engine, error) {
 	if err = decodeStrict(env.Payload, &c); err != nil {
 		return nil, err
 	}
-	if c.Format != 1 || len(c.Cursor) != len(c.Shapes) {
+	if (c.Format != 1 && c.Format != 2) || len(c.Cursor) != len(c.Shapes) || (c.Format == 1 && (c.RetiredThrough != 0 || c.RetiredCompleted != 0)) || c.RetiredCompleted < 0 || c.RetiredCompleted > c.Stats.Completed || (c.RetiredThrough == 0 && c.RetiredCompleted != 0) {
 		return nil, ErrInvalid
 	}
 	hosts := make([]Host, len(c.Hosts))
@@ -126,7 +128,7 @@ func Restore(path string) (*Engine, error) {
 	tokens := make(map[uint64]struct{}, len(c.Records))
 	for _, rec := range c.Records {
 		r := rec.Reservation
-		if r.JobID == 0 || r.Token == 0 || r.Token > c.Token || r.Shape < 0 || r.Shape >= len(e.shapes) || r.HostID < 0 || r.HostID >= len(e.hosts) {
+		if r.JobID <= c.RetiredThrough || r.Token == 0 || r.Token > c.Token || r.Shape < 0 || r.Shape >= len(e.shapes) || r.HostID < 0 || r.HostID >= len(e.hosts) {
 			return nil, ErrInvalid
 		}
 		if _, ok := e.jobs[r.JobID]; ok {
@@ -162,6 +164,8 @@ func Restore(path string) (*Engine, error) {
 	}
 	e.stats = c.Stats
 	e.token = c.Token
+	e.retiredThrough = c.RetiredThrough
+	e.retiredCompleted = c.RetiredCompleted
 	if e.stats.Hosts != len(e.hosts) || e.stats.Misses > e.stats.Attempts || e.stats.Active < 0 || e.stats.Completed < 0 || uint64(e.stats.Active)+uint64(e.stats.Completed) > e.stats.Attempts-e.stats.Misses {
 		return nil, ErrInvalid
 	}

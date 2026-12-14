@@ -58,6 +58,7 @@ var (
 	ErrNoCapacity = errors.New("no eligible capacity")
 	ErrFinished   = errors.New("job already completed")
 	ErrStale      = errors.New("stale reservation")
+	ErrRetired    = errors.New("job identity retired")
 )
 
 type Engine struct {
@@ -81,6 +82,8 @@ type Engine struct {
 	cursor                            []int
 	jobs                              map[uint64]record
 	token                             uint64
+	retiredThrough                    uint64
+	retiredCompleted                  int
 	stats                             Stats
 }
 
@@ -189,8 +192,8 @@ func (e *Engine) Feasible(shape int) (int, error) {
 }
 
 // Reserve is linearizable within this engine. A retry of a live job gets the
-// same token. Finished IDs cannot be reused. Retain tombstones for the lifetime
-// of this experimental engine; a production caller must bound retention durably.
+// same token. Finished IDs cannot be reused. RetireThrough may reclaim
+// tombstones using an externally established, monotonic job-ID watermark.
 func (e *Engine) Reserve(j Job, samples int, preserve bool) (Reservation, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -208,6 +211,9 @@ func (e *Engine) TryReserve(j Job, samples int, preserve bool) (Reservation, err
 func (e *Engine) reserveLocked(j Job, samples int, preserve, countMiss bool) (Reservation, error) {
 	if j.ID == 0 || j.Shape < 0 || j.Shape >= len(e.shapes) || samples < 1 {
 		return Reservation{}, ErrInvalid
+	}
+	if j.ID <= e.retiredThrough {
+		return Reservation{}, ErrRetired
 	}
 	if r, ok := e.jobs[j.ID]; ok {
 		if r.r.Shape != j.Shape {
@@ -313,6 +319,9 @@ func (e *Engine) choose(shape, samples int, preserve bool) int {
 func (e *Engine) Release(r Reservation) (bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if r.JobID != 0 && r.JobID <= e.retiredThrough {
+		return false, ErrRetired
+	}
 	rec, ok := e.jobs[r.JobID]
 	if !ok || rec.r != r {
 		return false, ErrStale
@@ -340,7 +349,10 @@ func (e *Engine) Check() error {
 	used := make([]Resources, len(e.hosts))
 	counts := make([]int, len(e.hosts))
 	active, done := 0, 0
-	for _, v := range e.jobs {
+	for id, v := range e.jobs {
+		if id <= e.retiredThrough {
+			return errors.New("retired identity retained")
+		}
 		if v.done {
 			done++
 			continue
@@ -349,7 +361,7 @@ func (e *Engine) Check() error {
 		used[v.r.HostID] = used[v.r.HostID].add(e.shapes[v.r.Shape].Need)
 		counts[v.r.HostID]++
 	}
-	if active != e.stats.Active || done != e.stats.Completed {
+	if active != e.stats.Active || e.retiredCompleted < 0 || e.retiredCompleted > e.stats.Completed || done != e.stats.Completed-e.retiredCompleted {
 		return errors.New("ledger count mismatch")
 	}
 	for i, h := range e.hosts {

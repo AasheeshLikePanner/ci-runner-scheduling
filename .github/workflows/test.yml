@@ -13,3 +13,4 @@ jobs:
       - run: go run ./cmd/stress -hosts 1000 -jobs 100000 -workers 16 -updates 10000
 
       - run: go run ./cmd/admission-stress -hosts 1000 -jobs 100000 -workers 16 -updates 10000
+      - run: go run ./cmd/retention-stress -hosts 1000 -jobs 100000 -workers 16 -batch 10000 -retire=true

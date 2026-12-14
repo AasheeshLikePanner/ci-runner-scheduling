@@ -21,6 +21,7 @@ type Admission struct {
 	records                 map[uint64]*admissionRecord
 	pending, limit, samples int
 	waitingMask             uint64
+	retiredRequests         uint64
 	now                     int64
 	preserve                bool
 	stats                   AdmissionStats
@@ -127,6 +128,9 @@ func (a *Admission) Submit(j Job, now, deadline int64) (Decision, []Decision, er
 	defer a.mu.Unlock()
 	if j.ID == 0 || j.Shape < 0 || j.Shape >= len(a.queues) {
 		return Decision{}, nil, ErrInvalid
+	}
+	if j.ID <= a.engine.retiredThrough {
+		return Decision{}, nil, ErrRetired
 	}
 	if now < a.now {
 		return Decision{}, nil, ErrStale
@@ -240,7 +244,7 @@ func (a *Admission) ApplyHost(h Host, now int64) ([]Decision, error) {
 }
 
 // Lookup reconciles a lost submission or completion response without issuing
-// a new placement. The original decision remains stable after completion.
+// a new placement. The original decision remains stable until explicit retirement.
 func (a *Admission) Lookup(id uint64) (Decision, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -283,7 +287,7 @@ func (a *Admission) Check() error {
 	}
 	var waiting, primary int
 	for id, r := range a.records {
-		if r.decision.Job.ID != id {
+		if r.decision.Job.ID != id || id <= a.engine.retiredThrough {
 			return ErrConflict
 		}
 		rec, exists := a.engine.jobs[id]
@@ -306,7 +310,7 @@ func (a *Admission) Check() error {
 			return ErrConflict
 		}
 	}
-	if waiting != a.pending || primary != len(a.engine.jobs) || uint64(len(a.records)) != a.stats.Requests {
+	if waiting != a.pending || primary != len(a.engine.jobs) || a.retiredRequests > a.stats.Requests || uint64(len(a.records)) != a.stats.Requests-a.retiredRequests {
 		return ErrConflict
 	}
 	return nil
