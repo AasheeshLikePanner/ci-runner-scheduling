@@ -12,9 +12,11 @@ import (
 // this authority. Times are monotonic milliseconds supplied by the caller.
 // Callers must consume returned decisions even when a subsequent mutation
 // returns an error, and call Advance at NextDeadline even when idle.
-// It does not perform external provisioning or persist routing decisions.
+// It does not perform external provisioning. The engine is private and all
+// access is serialized by a.mu; internal allocator calls avoid a second lock.
 type Admission struct {
 	mu                      sync.Mutex
+	checkpointMu            sync.Mutex
 	engine                  *Engine
 	queues                  []list.List
 	deadlines               deadlineHeap
@@ -150,7 +152,7 @@ func (a *Admission) Submit(j Job, now, deadline int64) (Decision, []Decision, er
 	}
 	a.stats.Checks++
 	r := &admissionRecord{decision: Decision{Job: j, At: now}, deadline: deadline, heapIndex: -1}
-	res, err := a.engine.TryReserve(j, a.samples, a.preserve)
+	res, err := a.engine.reserveLocked(j, a.samples, a.preserve, false)
 	if err == nil {
 		r.decision.State = Primary
 		r.decision.Reservation = res
@@ -199,7 +201,7 @@ func (a *Admission) drain() ([]Decision, error) {
 		if best == nil {
 			break
 		}
-		res, err := a.engine.TryReserve(best.decision.Job, a.samples, a.preserve)
+		res, err := a.engine.reserveLocked(best.decision.Job, a.samples, a.preserve, false)
 		if err != nil {
 			return out, err
 		}
@@ -218,7 +220,7 @@ func (a *Admission) Release(r Reservation, now int64) ([]Decision, error) {
 	if err != nil {
 		return nil, err
 	}
-	ok, err := a.engine.Release(r)
+	ok, err := a.engine.releaseLocked(r)
 	if err != nil || !ok {
 		return out, err
 	}
@@ -232,7 +234,7 @@ func (a *Admission) ApplyHost(h Host, now int64) ([]Decision, error) {
 	if err != nil {
 		return nil, err
 	}
-	ok, err := a.engine.ApplyHost(h)
+	ok, err := a.engine.applyHostLocked(h)
 	if err == nil && !ok {
 		a.stats.StaleHostUpdates++
 	}

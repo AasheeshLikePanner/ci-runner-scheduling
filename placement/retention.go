@@ -50,6 +50,9 @@ func compactPrefix[V any](m map[uint64]V, through uint64, removed int) map[uint6
 	if removed == 0 {
 		return m
 	}
+	if removed == len(m) {
+		return make(map[uint64]V)
+	}
 	if removed >= len(m)-removed {
 		next := make(map[uint64]V, len(m)-removed)
 		for id, r := range m {

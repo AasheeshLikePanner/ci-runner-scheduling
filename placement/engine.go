@@ -168,6 +168,10 @@ func (e *Engine) refresh(id int) {
 func (e *Engine) ApplyHost(h Host) (bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.applyHostLocked(h)
+}
+
+func (e *Engine) applyHostLocked(h Host) (bool, error) {
 	if h.ID < 0 || h.ID >= len(e.hosts) || h.Version == 0 || !h.Total.valid() {
 		return false, ErrInvalid
 	}
@@ -319,6 +323,10 @@ func (e *Engine) choose(shape, samples int, preserve bool) int {
 func (e *Engine) Release(r Reservation) (bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.releaseLocked(r)
+}
+
+func (e *Engine) releaseLocked(r Reservation) (bool, error) {
 	if r.JobID != 0 && r.JobID <= e.retiredThrough {
 		return false, ErrRetired
 	}

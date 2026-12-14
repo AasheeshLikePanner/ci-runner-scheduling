@@ -41,6 +41,12 @@ func (e *Engine) Checkpoint(path string) error {
 	e.checkpointMu.Lock()
 	defer e.checkpointMu.Unlock()
 	e.mu.Lock()
+	c := e.snapshotLocked()
+	e.mu.Unlock()
+	return writeSnapshot(path, c)
+}
+
+func (e *Engine) snapshotLocked() checkpoint {
 	c := checkpoint{Format: 2, RetiredThrough: e.retiredThrough, RetiredCompleted: e.retiredCompleted, Shapes: append([]Shape(nil), e.shapes...), Hosts: make([]checkpointHost, len(e.hosts)), Records: make([]checkpointRecord, 0, len(e.jobs)), Token: e.token, Stats: e.stats, Cursor: append([]int(nil), e.cursor...)}
 	for i, h := range e.hosts {
 		c.Hosts[i] = checkpointHost{h.Host, h.revision}
@@ -48,8 +54,11 @@ func (e *Engine) Checkpoint(path string) error {
 	for _, r := range e.jobs {
 		c.Records = append(c.Records, checkpointRecord{r.r, r.done})
 	}
-	e.mu.Unlock()
-	payload, err := json.Marshal(c)
+	return c
+}
+
+func writeSnapshot(path string, value any) error {
+	payload, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
@@ -95,22 +104,30 @@ func decodeStrict(b []byte, v any) error {
 	}
 	return nil
 }
-func Restore(path string) (*Engine, error) {
+func readSnapshot(path string, value any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var env envelope
 	if err = decodeStrict(b, &env); err != nil {
-		return nil, err
+		return err
 	}
 	if sha256.Sum256(env.Payload) != env.SHA256 {
-		return nil, errors.New("checkpoint checksum mismatch")
+		return errors.New("checkpoint checksum mismatch")
 	}
+	return decodeStrict(env.Payload, value)
+}
+
+func Restore(path string) (*Engine, error) {
 	var c checkpoint
-	if err = decodeStrict(env.Payload, &c); err != nil {
+	if err := readSnapshot(path, &c); err != nil {
 		return nil, err
 	}
+	return restoreEngine(c)
+}
+
+func restoreEngine(c checkpoint) (*Engine, error) {
 	if (c.Format != 1 && c.Format != 2) || len(c.Cursor) != len(c.Shapes) || (c.Format == 1 && (c.RetiredThrough != 0 || c.RetiredCompleted != 0)) || c.RetiredCompleted < 0 || c.RetiredCompleted > c.Stats.Completed || (c.RetiredThrough == 0 && c.RetiredCompleted != 0) {
 		return nil, ErrInvalid
 	}

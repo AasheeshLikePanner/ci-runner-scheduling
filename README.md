@@ -144,3 +144,9 @@ Local reserve/release microbenchmarks (4,096 modeled hosts, 64 shapes, 16 candid
 | 64 | 1558 | 531.4 |
 
 The improvement is strongest when the fleet has many compatibility classes; the single-class case regressed by 6.5%. Raw results are in `results/class-index/`. This is allocator performance, not a measured CI build speedup. The million-submission authority stress run achieved 394,508 logical jobs/s, with zero invariant violations and 100,000 stale updates rejected; throughput was essentially unchanged from the preceding run. No production scheduler integration is claimed.
+
+### Admission recovery and lock overhead
+
+The admission authority owns its allocator exclusively; it now uses the allocator's internal operations under the authority mutex rather than taking a redundant second mutex. Full-prefix retirement discards empty maps without a second traversal. A checksummed admission checkpoint restores live reservations, queued jobs in insertion order, overflow decisions, logical time and the finalized-ID fence. It is a point-in-time image, not a WAL: the caller must reconcile later external operations before accepting traffic.
+
+See [paired performance results](docs/owner-lock-results.md) and the [raw runs](results/owner-lock/).
